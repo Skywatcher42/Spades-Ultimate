@@ -150,7 +150,7 @@ private fun play(state: MatchState, player: Int, card: PlayingCard): MatchState 
             val taken = members.map { tricks[it] }.sum()
             var delta = if (contract == 0) 0 else if (taken >= contract) contract * 10 + (taken - contract) else -contract * 10
             val nilBonus = members.sumOf { p ->
-                if (bids[p] == 0) { if (tricks[p] == 0) 100 else -100 } else 0
+                if (bids[p] == 0) { if (tricks[p] == 0) { if (state.blindNil[p]) 200 else 100 } else { if (state.blindNil[p]) -200 else -100 } } else 0
             }
             delta += nilBonus
             val over = if (contract > 0 && taken >= contract) taken - contract else 0
