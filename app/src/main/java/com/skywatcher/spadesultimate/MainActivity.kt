@@ -450,10 +450,20 @@ private fun SpadesGame() {
                     Text("Opponents: " + game.tricks[1] + " + " + game.tricks[3] + " tricks  |  bid " +
                         ((game.bids[1] ?: 0) + (game.bids[3] ?: 0)), color = Cream)
                     Spacer(Modifier.height(10.dp))
-                    Text("TEAM SCORE  " + game.scores[0] + "     OPPONENTS  " + game.scores[1],
-                        color = Gold, fontWeight = FontWeight.Bold)
-                    Text("Bags: " + game.bags[0] + " – " + game.bags[1], color = Muted)
-                    Text(if (game.roundWinner == 0) "Your partnership leads this hand." else "The opponents lead this hand.", color = Cream)
+                    if (game.mode == GameMode.PARTNERSHIP) {
+                        Text("TEAM SCORE  " + game.scores[0] + "     OPPONENTS  " + game.scores[1],
+                            color = Gold, fontWeight = FontWeight.Bold)
+                        Text("Bags: " + game.bags[0] + " – " + game.bags[1], color = Muted)
+                        Text(if (game.roundWinner == 0) "Your partnership leads this hand." else "The opponents lead this hand.", color = Cream)
+                    } else {
+                        Text(listOf("YOU", "WEST", "NORTH", "EAST").mapIndexed { i, n ->
+                            n + "  " + game.individualScores[i] + " pts  ·  " + game.individualBags[i] + " bags"
+                        }.joinToString("\n"), color = Gold, fontWeight = FontWeight.Bold)
+                        Text("Top scorer: " + listOf("YOU", "WEST", "NORTH", "EAST")[game.roundWinner ?: 0], color = Cream)
+                    }
+                    if (game.stage == Stage.MATCH_OVER) {
+                        Text("500-point match target reached.", color = Gold, fontWeight = FontWeight.Bold)
+                    }
                 }
             },
             confirmButton = {
