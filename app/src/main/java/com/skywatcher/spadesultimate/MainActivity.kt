@@ -55,6 +55,7 @@ private data class PlayingCard(val suit: Suit, val rank: Int) {
 }
 private data class Played(val player: Int, val card: PlayingCard)
 private enum class Stage { BIDDING, PLAYING, ROUND_OVER }
+private enum class GameMode { PARTNERSHIP, INDIVIDUAL }
 private data class MatchState(
     val round: Int,
     val hands: List<List<PlayingCard>>,
@@ -71,13 +72,13 @@ private data class MatchState(
     val roundWinner: Int?
 )
 
-private fun newMatch(round: Int = 1, scores: List<Int> = listOf(0, 0), bags: List<Int> = listOf(0, 0)): MatchState {
+private fun newMatch(round: Int = 1, scores: List<Int> = listOf(0, 0), bags: List<Int> = listOf(0, 0), mode: GameMode = GameMode.PARTNERSHIP, individualScores: List<Int> = listOf(0,0,0,0), individualBags: List<Int> = listOf(0,0,0,0)): MatchState {
     val deck = Suit.values().flatMap { suit -> (2..14).map { PlayingCard(suit, it) } }.shuffled()
     val hands = (0..3).map { p -> deck.subList(p * 13, p * 13 + 13).sortedWith(compareBy<PlayingCard>({ it.suit.ordinal }, { it.rank })) }
     val bids = MutableList<Int?>(4) { null }
     for (p in 1..3) bids[p] = estimateBid(hands[p])
     return MatchState(round, hands, bids, listOf(0, 0, 0, 0), scores, bags, emptyList(), 0, false,
-        Stage.BIDDING, "Choose your bid. Your partner is North.", null, null)
+        Stage.BIDDING, "Choose your bid. Your partner is North.", null, null, mode, listOf(false,false,false,false), individualScores, individualBags)
 }
 private fun estimateBid(hand: List<PlayingCard>): Int {
     val spades = hand.count { it.suit == Suit.SPADES }
@@ -160,9 +161,33 @@ private fun play(state: MatchState, player: Int, card: PlayingCard): MatchState 
             }
             newScores[team] += delta
         }
-        val winnerTeam = if (newScores[0] >= newScores[1]) 0 else 1
+        val newIndividualScores = state.individualScores.toMutableList()
+        val newIndividualBags = state.individualBags.toMutableList()
+        if (state.mode == GameMode.INDIVIDUAL) {
+            for (p in 0..3) {
+                val bid = bids[p]
+                val takenByPlayer = tricks[p]
+                val blind = state.blindNil[p]
+                val delta = if (bid == 0) {
+                    if (takenByPlayer == 0) { if (blind) 200 else 100 } else { if (blind) -200 else -100 }
+                } else if (takenByPlayer >= bid) bid * 10 + (takenByPlayer - bid) else -bid * 10
+                newIndividualScores[p] += delta
+                val over = if (bid > 0 && takenByPlayer >= bid) takenByPlayer - bid else 0
+                newIndividualBags[p] += over
+                if (newIndividualBags[p] >= 10) {
+                    newIndividualScores[p] -= (newIndividualBags[p] / 10) * 100
+                    newIndividualBags[p] %= 10
+                }
+            }
+        }
+        val winnerTeam = if (state.mode == GameMode.PARTNERSHIP) {
+            if (newScores[0] >= newScores[1]) 0 else 1
+        } else {
+            newIndividualScores.indices.maxByOrNull { newIndividualScores[it] } ?: 0
+        }
         return state.copy(hands = hands, tricks = tricks, trick = emptyList(), spadesBroken = broken,
             stage = Stage.ROUND_OVER, scores = newScores, bags = newBags, lastWinner = winner,
+            individualScores = newIndividualScores, individualBags = newIndividualBags,
             roundWinner = winnerTeam, message = "All 13 tricks are complete.")
     }
     return state.copy(hands = hands, tricks = tricks, trick = emptyList(), current = winner,
@@ -174,7 +199,7 @@ private fun play(state: MatchState, player: Int, card: PlayingCard): MatchState 
 private fun SpadesGame() {
     var game by remember { mutableStateOf(newMatch()) }
     var showRules by remember { mutableStateOf(false) }
-    var showScore by remember { mutableStateOf(false) }
+    var showScore by remember { mutableStateOf(false) }\n    var showSettings by remember { mutableStateOf(false) }
     val names = listOf("YOU · SOUTH", "WEST · AI", "PARTNER · NORTH", "EAST · AI")
     val totalTricks = game.tricks.sum() + game.trick.size / 4
     val humanTurn = game.stage == Stage.PLAYING && game.current == 0
@@ -278,7 +303,7 @@ private fun SpadesGame() {
                             line.forEach { bid ->
                                 OutlinedButton(
                                     onClick = { game = game.copy(bids = game.bids.toMutableList().also { it[0] = bid },
-                                        stage = Stage.PLAYING, current = 0, message = "You bid " + bid + ". Play a card.") },
+                                        blindNil = game.blindNil.toMutableList().also { it[0] = false }, stage = Stage.PLAYING, current = 0, message = "You bid " + bid + ". Play a card.") },
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(0.dp)
                                 ) { Text(bid.toString(), fontWeight = FontWeight.Bold) }
@@ -286,9 +311,32 @@ private fun SpadesGame() {
                         }
                         Spacer(Modifier.height(4.dp))
                     }
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = { game = game.copy(bids = game.bids.toMutableList().also { it[0] = 0 },
+                            blindNil = game.blindNil.toMutableList().also { it[0] = true },
+                            stage = Stage.PLAYING, current = 0, message = "You declared Blind Nil. Play a card.") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("BLIND NIL  ·  200 POINTS", color = Gold, fontWeight = FontWeight.Bold) }
                 }
             },
             confirmButton = {},
+            containerColor = Color(0xFF153D32)
+        )
+    }
+
+    if (showSettings) {
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            title = { Text("GAME MODE", color = Gold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Choose how you want to play. Starting a new mode resets the current hand and score.", color = Cream)
+                    Button(onClick = { game = newMatch(mode = GameMode.PARTNERSHIP); showSettings = false }, modifier = Modifier.fillMaxWidth()) { Text("PARTNERSHIP · 2 VS 2") }
+                    OutlinedButton(onClick = { game = newMatch(mode = GameMode.INDIVIDUAL); showSettings = false }, modifier = Modifier.fillMaxWidth()) { Text("INDIVIDUAL · EVERY PLAYER FOR THEMSELVES") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSettings = false }) { Text("CLOSE") } },
             containerColor = Color(0xFF153D32)
         )
     }
@@ -327,7 +375,7 @@ private fun SpadesGame() {
                         "• Spades are trump. They cannot be led until broken, unless your hand contains only spades.\n\n" +
                         "• Highest card of the led suit wins, unless a spade is played; then the highest spade wins. Winner leads next.\n\n" +
                         "• Make your partnership contract for 10 points per bid trick, plus one point per overtrick (bag). Miss it and lose 10 points per bid trick.\n\n" +
-                        "• Each successful Nil earns 100 points; a failed Nil loses 100. Every 10 bags costs 100 points.",
+                        "• Each successful Nil earns 100 points; a failed Nil loses 100. Blind Nil earns or loses 200 points. Every 10 bags costs 100 points.\n\\n" +\n                    "• Partnership mode is 2 vs 2. Individual mode scores each player separately.",
                         color = Cream, fontSize = 13.sp
                     )
                 }
