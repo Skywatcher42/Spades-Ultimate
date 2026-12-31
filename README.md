@@ -14,7 +14,7 @@ An offline Android Spades card game built with Kotlin and Jetpack Compose.
 - AI bidding and card selection.
 - Partnership and individual scoring, overtricks, bags and 10-bag penalties.
 - First-to-500 match completion.
-- Selectable player avatar, rules guide and sound-effect toggle.
+- Selectable player avatar, rules guide, sound effects and original synthesized background music (both configurable).
 - Local device storage for scores and career statistics.
 - Designed to run offline after installation.
 
@@ -46,4 +46,4 @@ The APK output is `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Project status
 
-This is an offline single-device game. It does not include online multiplayer, cloud accounts, advertising, purchases, or a background music soundtrack. AI opponents and local score tracking work without a network connection.
+This is an offline single-device game. It does not include online multiplayer, cloud accounts, advertising, or in-app purchases. AI opponents and local score tracking work without a network connection.
