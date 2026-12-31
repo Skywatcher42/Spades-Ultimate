@@ -58,7 +58,7 @@ private data class PlayingCard(val suit: Suit, val rank: Int) {
     val label: String get() = face + suit.symbol
 }
 private data class Played(val player: Int, val card: PlayingCard)
-private enum class Stage { BIDDING, PLAYING, ROUND_OVER }
+private enum class Stage { BIDDING, PLAYING, ROUND_OVER, MATCH_OVER }
 private enum class GameMode { PARTNERSHIP, INDIVIDUAL }
 private data class MatchState(
     val round: Int,
@@ -193,8 +193,10 @@ private fun play(state: MatchState, player: Int, card: PlayingCard): MatchState 
         } else {
             newIndividualScores.indices.maxByOrNull { newIndividualScores[it] } ?: 0
         }
+        val matchComplete = if (state.mode == GameMode.PARTNERSHIP) maxOf(newScores[0], newScores[1]) >= 500
+            else (newIndividualScores.maxOrNull() ?: 0) >= 500
         return state.copy(hands = hands, tricks = tricks, trick = emptyList(), spadesBroken = broken,
-            stage = Stage.ROUND_OVER, scores = newScores, bags = newBags, lastWinner = winner,
+            stage = if (matchComplete) Stage.MATCH_OVER else Stage.ROUND_OVER, scores = newScores, bags = newBags, lastWinner = winner,
             individualScores = newIndividualScores, individualBags = newIndividualBags,
             roundWinner = winnerTeam, message = "All 13 tricks are complete.")
     }
@@ -227,7 +229,7 @@ private fun SpadesGame() {
     DisposableEffect(Unit) { onDispose { tone.release() } }
     val playSound: () -> Unit = { if (soundEnabled) tone.startTone(ToneGenerator.TONE_PROP_BEEP, 70) }
     LaunchedEffect(game.stage, game.round, game.scores, game.individualScores, game.bags, game.individualBags) {
-        if (game.stage == Stage.ROUND_OVER) {
+        if (game.stage == Stage.ROUND_OVER || game.stage == Stage.MATCH_OVER) {
             val editor = prefs.edit()
                 .putInt("round", game.round)
                 .putInt("team_you", game.scores[0]).putInt("team_opponents", game.scores[1])
@@ -262,21 +264,33 @@ private fun SpadesGame() {
                     Text("ULTIMATE  ·  OFFLINE TABLE", color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    OutlinedButton(onClick = { showSettings = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Text("MODE", fontSize = 10.sp) }
                     OutlinedButton(onClick = { showStats = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Text("STATS", fontSize = 10.sp) }
                     OutlinedButton(onClick = { showRules = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Text("RULES", fontSize = 10.sp) }
-                    OutlinedButton(onClick = { game = newMatch() }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Text("NEW", fontSize = 10.sp) }
+                    OutlinedButton(onClick = {
+                        game = newMatch(mode = game.mode)
+                        val e = prefs.edit().putInt("round", 1).putInt("team_you", 0).putInt("team_opponents", 0).putInt("bags_you", 0).putInt("bags_opponents", 0)
+                        for (i in 0..3) { e.putInt("individual_score_$i", 0).putInt("individual_bags_$i", 0) }
+                        e.apply()
+                    }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Text("NEW", fontSize = 10.sp) }
                 }
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 ScorePill("ROUND " + game.round, Gold)
-                ScorePill("YOU + PARTNER  " + game.scores[0], Cream)
-                ScorePill("OPPONENTS  " + game.scores[1], Cream)
+                if (game.mode == GameMode.PARTNERSHIP) {
+                    ScorePill("YOU + PARTNER  " + game.scores[0], Cream)
+                    ScorePill("OPPONENTS  " + game.scores[1], Cream)
+                } else {
+                    val leader = game.individualScores.indices.maxByOrNull { game.individualScores[it] } ?: 0
+                    ScorePill("INDIVIDUAL", Cream)
+                    ScorePill("LEADER  " + listOf("YOU", "WEST", "NORTH", "EAST")[leader], Gold)
+                }
             }
             Spacer(Modifier.height(8.dp))
-            PlayerPanel("WEST  ·  AI", game.bids[1], game.tricks[1], game.current == 1, game.hands[1].size)
+            PlayerPanel("🧑 WEST  ·  AI", game.bids[1], game.tricks[1], game.current == 1, game.hands[1].size)
             Spacer(Modifier.height(4.dp))
-            PlayerPanel("NORTH  ·  YOUR PARTNER", game.bids[2], game.tricks[2], game.current == 2, game.hands[2].size)
+            PlayerPanel("🧑 NORTH  ·  YOUR PARTNER", game.bids[2], game.tricks[2], game.current == 2, game.hands[2].size)
             Spacer(Modifier.height(5.dp))
             Card(
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -301,7 +315,7 @@ private fun SpadesGame() {
                 }
             }
             Spacer(Modifier.height(5.dp))
-            PlayerPanel("EAST  ·  AI", game.bids[3], game.tricks[3], game.current == 3, game.hands[3].size)
+            PlayerPanel("🧑 EAST  ·  AI", game.bids[3], game.tricks[3], game.current == 3, game.hands[3].size)
             Spacer(Modifier.height(5.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("YOUR HAND  ·  " + game.hands[0].size + " CARDS", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -319,13 +333,13 @@ private fun SpadesGame() {
                 when (game.stage) {
                     Stage.BIDDING -> "Choose your bid to begin the hand."
                     Stage.PLAYING -> if (humanTurn) "Tap a legal card to play." else "The computer is thinking…"
-                    Stage.ROUND_OVER -> "Hand complete · review the score below."
+                    Stage.ROUND_OVER, Stage.MATCH_OVER -> "Hand complete · review the score below."
                 },
                 color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally)
             )
             if (game.stage == Stage.ROUND_OVER) {
                 Spacer(Modifier.height(6.dp))
-                Button(onClick = { game = newMatch(game.round + 1, game.scores, game.bags) }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { game = newMatch(game.round + 1, game.scores, game.bags, game.mode, game.individualScores, game.individualBags) }, modifier = Modifier.fillMaxWidth()) {
                     Text("DEAL NEXT HAND")
                 }
             }
@@ -408,7 +422,7 @@ private fun SpadesGame() {
     if (game.stage == Stage.ROUND_OVER) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("HAND COMPLETE", color = Gold, fontWeight = FontWeight.Bold) },
+            title = { Text(if (game.stage == Stage.MATCH_OVER) "MATCH COMPLETE" else "HAND COMPLETE", color = Gold, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     Text("Your team: " + game.tricks[0] + " + " + game.tricks[2] + " tricks  |  bid " +
@@ -422,7 +436,15 @@ private fun SpadesGame() {
                     Text(if (game.roundWinner == 0) "Your partnership leads this hand." else "The opponents lead this hand.", color = Cream)
                 }
             },
-            confirmButton = { Button(onClick = { game = newMatch(game.round + 1, game.scores, game.bags) }) { Text("NEXT HAND") } },
+            confirmButton = {
+                Button(onClick = {
+                    if (game.stage == Stage.MATCH_OVER) {
+                        game = newMatch(mode = game.mode)
+                    } else {
+                        game = newMatch(game.round + 1, game.scores, game.bags, game.mode, game.individualScores, game.individualBags)
+                    }
+                }) { Text(if (game.stage == Stage.MATCH_OVER) "NEW MATCH" else "NEXT HAND") }
+            },
             containerColor = Color(0xFF153D32)
         )
     }
