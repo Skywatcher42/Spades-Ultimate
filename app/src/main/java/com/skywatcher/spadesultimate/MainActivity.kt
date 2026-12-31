@@ -69,7 +69,11 @@ private data class MatchState(
     val stage: Stage,
     val message: String,
     val lastWinner: Int?,
-    val roundWinner: Int?
+    val roundWinner: Int?,
+    val mode: GameMode,
+    val blindNil: List<Boolean>,
+    val individualScores: List<Int>,
+    val individualBags: List<Int>
 )
 
 private fun newMatch(round: Int = 1, scores: List<Int> = listOf(0, 0), bags: List<Int> = listOf(0, 0), mode: GameMode = GameMode.PARTNERSHIP, individualScores: List<Int> = listOf(0,0,0,0), individualBags: List<Int> = listOf(0,0,0,0)): MatchState {
