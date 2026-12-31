@@ -345,7 +345,7 @@ private fun SpadesGame() {
                 },
                 color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally)
             )
-            if (game.stage == Stage.ROUND_OVER) {
+            if (game.stage == Stage.ROUND_OVER || game.stage == Stage.MATCH_OVER) {
                 Spacer(Modifier.height(6.dp))
                 Button(onClick = { game = newMatch(game.round + 1, game.scores, game.bags, game.mode, game.individualScores, game.individualBags) }, modifier = Modifier.fillMaxWidth()) {
                     Text("DEAL NEXT HAND")
@@ -427,7 +427,7 @@ private fun SpadesGame() {
         )
     }
 
-    if (game.stage == Stage.ROUND_OVER) {
+    if (game.stage == Stage.ROUND_OVER || game.stage == Stage.MATCH_OVER) {
         AlertDialog(
             onDismissRequest = {},
             title = { Text(if (game.stage == Stage.MATCH_OVER) "MATCH COMPLETE" else "HAND COMPLETE", color = Gold, fontWeight = FontWeight.Bold) },
