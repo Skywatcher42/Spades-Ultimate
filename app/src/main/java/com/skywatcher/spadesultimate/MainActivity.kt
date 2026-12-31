@@ -1,6 +1,9 @@
 package com.skywatcher.spadesultimate
 
 import android.os.Bundle
+import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
@@ -13,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -201,9 +205,42 @@ private fun play(state: MatchState, player: Int, card: PlayingCard): MatchState 
 
 @Composable
 private fun SpadesGame() {
-    var game by remember { mutableStateOf(newMatch()) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("spades_ultimate", Context.MODE_PRIVATE) }
+    var game by remember {
+        mutableStateOf(
+            newMatch(
+                round = prefs.getInt("round", 1),
+                scores = listOf(prefs.getInt("team_you", 0), prefs.getInt("team_opponents", 0)),
+                bags = listOf(prefs.getInt("bags_you", 0), prefs.getInt("bags_opponents", 0)),
+                mode = if (prefs.getString("mode", "PARTNERSHIP") == "INDIVIDUAL") GameMode.INDIVIDUAL else GameMode.PARTNERSHIP,
+                individualScores = (0..3).map { prefs.getInt("individual_score_$it", 0) },
+                individualBags = (0..3).map { prefs.getInt("individual_bags_$it", 0) }
+            )
+        )
+    }
     var showRules by remember { mutableStateOf(false) }
-    var showScore by remember { mutableStateOf(false) }\n    var showSettings by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showStats by remember { mutableStateOf(false) }
+    var soundEnabled by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
+    val tone = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 55) }
+    DisposableEffect(Unit) { onDispose { tone.release() } }
+    val playSound: () -> Unit = { if (soundEnabled) tone.startTone(ToneGenerator.TONE_PROP_BEEP, 70) }
+    LaunchedEffect(game.stage, game.round, game.scores, game.individualScores, game.bags, game.individualBags) {
+        if (game.stage == Stage.ROUND_OVER) {
+            val editor = prefs.edit()
+                .putInt("round", game.round)
+                .putInt("team_you", game.scores[0]).putInt("team_opponents", game.scores[1])
+                .putInt("bags_you", game.bags[0]).putInt("bags_opponents", game.bags[1])
+                .putString("mode", game.mode.name)
+                .putInt("hands_played", prefs.getInt("hands_played", 0) + 1)
+            for (i in 0..3) {
+                editor.putInt("individual_score_$i", game.individualScores[i])
+                editor.putInt("individual_bags_$i", game.individualBags[i])
+            }
+            editor.apply()
+        }
+    }
     val names = listOf("YOU · SOUTH", "WEST · AI", "PARTNER · NORTH", "EAST · AI")
     val totalTricks = game.tricks.sum() + game.trick.size / 4
     val humanTurn = game.stage == Stage.PLAYING && game.current == 0
@@ -225,6 +262,7 @@ private fun SpadesGame() {
                     Text("ULTIMATE  ·  OFFLINE TABLE", color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    OutlinedButton(onClick = { showStats = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Text("STATS", fontSize = 10.sp) }
                     OutlinedButton(onClick = { showRules = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Text("RULES", fontSize = 10.sp) }
                     OutlinedButton(onClick = { game = newMatch() }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Text("NEW", fontSize = 10.sp) }
                 }
@@ -273,7 +311,7 @@ private fun SpadesGame() {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 game.hands[0].forEach { card ->
                     val legal = humanTurn && card in legalCards(game.hands[0], game.trick, game.spadesBroken)
-                    PlayingCardView(card, legal) { if (legal) game = play(game, 0, card) }
+                    PlayingCardView(card, legal) { if (legal) { playSound(); game = play(game, 0, card) } }
                 }
             }
             Spacer(Modifier.height(6.dp))
@@ -306,7 +344,7 @@ private fun SpadesGame() {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             line.forEach { bid ->
                                 OutlinedButton(
-                                    onClick = { game = game.copy(bids = game.bids.toMutableList().also { it[0] = bid },
+                                    onClick = { playSound(); game = game.copy(bids = game.bids.toMutableList().also { it[0] = bid },
                                         blindNil = game.blindNil.toMutableList().also { it[0] = false }, stage = Stage.PLAYING, current = 0, message = "You bid " + bid + ". Play a card.") },
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(0.dp)
@@ -317,7 +355,7 @@ private fun SpadesGame() {
                     }
                     Spacer(Modifier.height(6.dp))
                     OutlinedButton(
-                        onClick = { game = game.copy(bids = game.bids.toMutableList().also { it[0] = 0 },
+                        onClick = { playSound(); game = game.copy(bids = game.bids.toMutableList().also { it[0] = 0 },
                             blindNil = game.blindNil.toMutableList().also { it[0] = true },
                             stage = Stage.PLAYING, current = 0, message = "You declared Blind Nil. Play a card.") },
                         modifier = Modifier.fillMaxWidth()
@@ -329,6 +367,28 @@ private fun SpadesGame() {
         )
     }
 
+    if (showStats) {
+        AlertDialog(
+            onDismissRequest = { showStats = false },
+            title = { Text("CAREER STATISTICS", color = Gold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Completed hands: " + prefs.getInt("hands_played", 0), color = Cream)
+                    Text("Partnership score: " + prefs.getInt("team_you", 0) + " – " + prefs.getInt("team_opponents", 0), color = Cream)
+                    Text("Individual scores: " + (0..3).map { prefs.getInt("individual_score_$it", 0) }.joinToString(" / "), color = Cream)
+                    Text("Sound effects: " + if (soundEnabled) "ON" else "OFF", color = Muted)
+                    OutlinedButton(onClick = {
+                        soundEnabled = !soundEnabled
+                        prefs.edit().putBoolean("sound", soundEnabled).apply()
+                    }, modifier = Modifier.fillMaxWidth()) { Text(if (soundEnabled) "TURN SOUND OFF" else "TURN SOUND ON") }
+                    Text("Your game scores are saved on this device.", color = Muted, fontSize = 11.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showStats = false }) { Text("CLOSE") } },
+            containerColor = Color(0xFF153D32)
+        )
+    }
+
     if (showSettings) {
         AlertDialog(
             onDismissRequest = { showSettings = false },
@@ -336,8 +396,8 @@ private fun SpadesGame() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Choose how you want to play. Starting a new mode resets the current hand and score.", color = Cream)
-                    Button(onClick = { game = newMatch(mode = GameMode.PARTNERSHIP); showSettings = false }, modifier = Modifier.fillMaxWidth()) { Text("PARTNERSHIP · 2 VS 2") }
-                    OutlinedButton(onClick = { game = newMatch(mode = GameMode.INDIVIDUAL); showSettings = false }, modifier = Modifier.fillMaxWidth()) { Text("INDIVIDUAL · EVERY PLAYER FOR THEMSELVES") }
+                    Button(onClick = { game = newMatch(mode = GameMode.PARTNERSHIP); prefs.edit().putString("mode", "PARTNERSHIP").apply(); showSettings = false }, modifier = Modifier.fillMaxWidth()) { Text("PARTNERSHIP · 2 VS 2") }
+                    OutlinedButton(onClick = { game = newMatch(mode = GameMode.INDIVIDUAL); prefs.edit().putString("mode", "INDIVIDUAL").apply(); showSettings = false }, modifier = Modifier.fillMaxWidth()) { Text("INDIVIDUAL · EVERY PLAYER FOR THEMSELVES") }
                 }
             },
             confirmButton = { TextButton(onClick = { showSettings = false }) { Text("CLOSE") } },
