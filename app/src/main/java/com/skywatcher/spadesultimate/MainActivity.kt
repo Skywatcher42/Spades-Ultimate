@@ -233,6 +233,7 @@ private fun SpadesGame() {
     var showSettings by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(false) }
     var soundEnabled by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
+    var humanAvatar by remember { mutableStateOf(prefs.getString("avatar", "🧑") ?: "🧑") }
     val tone = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 55) }
     DisposableEffect(Unit) { onDispose { tone.release() } }
     val playSound: () -> Unit = { if (soundEnabled) tone.startTone(ToneGenerator.TONE_PROP_BEEP, 70) }
@@ -244,6 +245,7 @@ private fun SpadesGame() {
                 .putInt("bags_you", game.bags[0]).putInt("bags_opponents", game.bags[1])
                 .putString("mode", game.mode.name)
                 .putInt("hands_played", prefs.getInt("hands_played", 0) + 1)
+                .putInt("matches_won", prefs.getInt("matches_won", 0) + if (game.stage == Stage.MATCH_OVER && game.roundWinner == 0) 1 else 0)
             for (i in 0..3) {
                 editor.putInt("individual_score_$i", game.individualScores[i])
                 editor.putInt("individual_bags_$i", game.individualBags[i])
@@ -296,9 +298,9 @@ private fun SpadesGame() {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            PlayerPanel("🧑 WEST  ·  AI", game.bids[1], game.tricks[1], game.current == 1, game.hands[1].size)
+            PlayerPanel("👨 WEST  ·  AI", game.bids[1], game.tricks[1], game.current == 1, game.hands[1].size)
             Spacer(Modifier.height(4.dp))
-            PlayerPanel("🧑 NORTH  ·  YOUR PARTNER", game.bids[2], game.tricks[2], game.current == 2, game.hands[2].size)
+            PlayerPanel("👩 NORTH  ·  YOUR PARTNER", game.bids[2], game.tricks[2], game.current == 2, game.hands[2].size)
             Spacer(Modifier.height(5.dp))
             Card(
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -323,7 +325,7 @@ private fun SpadesGame() {
                 }
             }
             Spacer(Modifier.height(5.dp))
-            PlayerPanel("🧑 EAST  ·  AI", game.bids[3], game.tricks[3], game.current == 3, game.hands[3].size)
+            PlayerPanel("👨 EAST  ·  AI", game.bids[3], game.tricks[3], game.current == 3, game.hands[3].size)
             Spacer(Modifier.height(5.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("YOUR HAND  ·  " + game.hands[0].size + " CARDS", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -396,6 +398,7 @@ private fun SpadesGame() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Completed hands: " + prefs.getInt("hands_played", 0), color = Cream)
+                    Text("Matches won: " + prefs.getInt("matches_won", 0), color = Cream)
                     Text("Partnership score: " + prefs.getInt("team_you", 0) + " – " + prefs.getInt("team_opponents", 0), color = Cream)
                     Text("Individual scores: " + (0..3).map { prefs.getInt("individual_score_$it", 0) }.joinToString(" / "), color = Cream)
                     Text("Sound effects: " + if (soundEnabled) "ON" else "OFF", color = Muted)
@@ -418,6 +421,15 @@ private fun SpadesGame() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Choose how you want to play. Starting a new mode resets the current hand and score.", color = Cream)
+                    Text("YOUR AVATAR", color = Gold, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("🧑", "👨", "👩", "🧔").forEach { avatar ->
+                            OutlinedButton(onClick = {
+                                humanAvatar = avatar
+                                prefs.edit().putString("avatar", avatar).apply()
+                            }) { Text(avatar, fontSize = 20.sp) }
+                        }
+                    }
                     Button(onClick = { game = newMatch(mode = GameMode.PARTNERSHIP); resetSavedScores(prefs, "PARTNERSHIP"); showSettings = false }, modifier = Modifier.fillMaxWidth()) { Text("PARTNERSHIP · 2 VS 2") }
                     OutlinedButton(onClick = { game = newMatch(mode = GameMode.INDIVIDUAL); resetSavedScores(prefs, "INDIVIDUAL"); showSettings = false }, modifier = Modifier.fillMaxWidth()) { Text("INDIVIDUAL · EVERY PLAYER FOR THEMSELVES") }
                 }
