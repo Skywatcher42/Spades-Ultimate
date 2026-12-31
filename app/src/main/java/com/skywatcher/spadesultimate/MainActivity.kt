@@ -3,6 +3,9 @@ package com.skywatcher.spadesultimate
 import android.os.Bundle
 import android.content.Context
 import android.media.AudioManager
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.media.ToneGenerator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -25,6 +28,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
 
 private val Felt = Color(0xFF0B3028)
 private val FeltLight = Color(0xFF14513F)
@@ -45,6 +51,68 @@ class MainActivity : ComponentActivity() {
                 )
             ) { SpadesGame() }
         }
+    }
+}
+
+private class AmbientMusic {
+    private val sampleRate = 22050
+    private val samples: ShortArray = createLoop()
+    private val track: AudioTrack = AudioTrack.Builder()
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+        )
+        .setAudioFormat(
+            AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(sampleRate)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+        )
+        .setBufferSizeInBytes(samples.size * 2)
+        .setTransferMode(AudioTrack.MODE_STATIC)
+        .build()
+
+    init {
+        track.write(samples, 0, samples.size)
+        track.setLoopPoints(0, samples.size, -1)
+        track.setVolume(0.18f)
+    }
+
+    fun play() {
+        if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
+    }
+
+    fun pause() {
+        if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.pause()
+    }
+
+    fun release() {
+        track.stop()
+        track.release()
+    }
+
+    private fun createLoop(): ShortArray {
+        val melody = doubleArrayOf(
+            261.63, 329.63, 392.00, 329.63, 293.66, 349.23, 440.00, 349.23,
+            261.63, 329.63, 392.00, 493.88, 440.00, 392.00, 329.63, 261.63
+        )
+        val samplesPerNote = (sampleRate * 0.34).toInt()
+        val output = ShortArray(samplesPerNote * melody.size)
+        for (noteIndex in melody.indices) {
+            val frequency = melody[noteIndex]
+            for (i in 0 until samplesPerNote) {
+                val t = i.toDouble() / sampleRate
+                val envelope = minOf(1.0, t * 18.0) * exp(-t * 2.1)
+                val fundamental = sin(2.0 * PI * frequency * t)
+                val harmonic = sin(2.0 * PI * frequency * 2.0 * t) * 0.22
+                val value = ( (fundamental + harmonic) * envelope * 4200.0 ).toInt()
+                output[noteIndex * samplesPerNote + i] = value.coerceIn(-32768, 32767).toShort()
+            }
+        }
+        return output
     }
 }
 
@@ -233,6 +301,10 @@ private fun SpadesGame() {
     var showSettings by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(false) }
     var soundEnabled by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
+    var musicEnabled by remember { mutableStateOf(prefs.getBoolean("music", false)) }
+    val music = remember { AmbientMusic() }
+    DisposableEffect(Unit) { onDispose { music.release() } }
+    LaunchedEffect(musicEnabled) { if (musicEnabled) music.play() else music.pause() }
     var humanAvatar by remember { mutableStateOf(prefs.getString("avatar", "🧑") ?: "🧑") }
     val tone = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 55) }
     DisposableEffect(Unit) { onDispose { tone.release() } }
@@ -402,10 +474,12 @@ private fun SpadesGame() {
                     Text("Partnership score: " + prefs.getInt("team_you", 0) + " – " + prefs.getInt("team_opponents", 0), color = Cream)
                     Text("Individual scores: " + (0..3).map { prefs.getInt("individual_score_$it", 0) }.joinToString(" / "), color = Cream)
                     Text("Sound effects: " + if (soundEnabled) "ON" else "OFF", color = Muted)
+                    Text("Background music: " + if (musicEnabled) "ON" else "OFF", color = Muted)
                     OutlinedButton(onClick = {
                         soundEnabled = !soundEnabled
                         prefs.edit().putBoolean("sound", soundEnabled).apply()
                     }, modifier = Modifier.fillMaxWidth()) { Text(if (soundEnabled) "TURN SOUND OFF" else "TURN SOUND ON") }
+                    OutlinedButton(onClick = { musicEnabled = !musicEnabled; prefs.edit().putBoolean("music", musicEnabled).apply() }, modifier = Modifier.fillMaxWidth()) { Text(if (musicEnabled) "TURN MUSIC OFF" else "TURN MUSIC ON") }
                     Text("Your game scores are saved on this device.", color = Muted, fontSize = 11.sp)
                 }
             },
