@@ -328,7 +328,7 @@ private fun SpadesGame() {
             PlayerPanel("👨 EAST  ·  AI", game.bids[3], game.tricks[3], game.current == 3, game.hands[3].size)
             Spacer(Modifier.height(5.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("YOUR HAND  ·  " + game.hands[0].size + " CARDS", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(humanAvatar + "  YOUR HAND  ·  " + game.hands[0].size + " CARDS", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(if (humanTurn) "YOUR TURN" else if (game.stage == Stage.BIDDING) "BIDDING" else "WAITING", color = Muted, fontSize = 10.sp)
             }
             Spacer(Modifier.height(4.dp))
@@ -460,6 +460,7 @@ private fun SpadesGame() {
                 Button(onClick = {
                     if (game.stage == Stage.MATCH_OVER) {
                         game = newMatch(mode = game.mode)
+                        resetSavedScores(prefs, game.mode.name)
                     } else {
                         game = newMatch(game.round + 1, game.scores, game.bags, game.mode, game.individualScores, game.individualBags)
                     }
