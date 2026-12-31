@@ -205,6 +205,14 @@ private fun play(state: MatchState, player: Int, card: PlayingCard): MatchState 
         message = listOf("South", "West", "North", "East")[winner] + " wins the trick.")
 }
 
+private fun resetSavedScores(prefs: android.content.SharedPreferences, mode: String) {
+    val e = prefs.edit().putString("mode", mode).putInt("round", 1)
+        .putInt("team_you", 0).putInt("team_opponents", 0)
+        .putInt("bags_you", 0).putInt("bags_opponents", 0)
+    for (i in 0..3) e.putInt("individual_score_$i", 0).putInt("individual_bags_$i", 0)
+    e.apply()
+}
+
 @Composable
 private fun SpadesGame() {
     val context = LocalContext.current
@@ -410,8 +418,8 @@ private fun SpadesGame() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Choose how you want to play. Starting a new mode resets the current hand and score.", color = Cream)
-                    Button(onClick = { game = newMatch(mode = GameMode.PARTNERSHIP); prefs.edit().putString("mode", "PARTNERSHIP").apply(); showSettings = false }, modifier = Modifier.fillMaxWidth()) { Text("PARTNERSHIP · 2 VS 2") }
-                    OutlinedButton(onClick = { game = newMatch(mode = GameMode.INDIVIDUAL); prefs.edit().putString("mode", "INDIVIDUAL").apply(); showSettings = false }, modifier = Modifier.fillMaxWidth()) { Text("INDIVIDUAL · EVERY PLAYER FOR THEMSELVES") }
+                    Button(onClick = { game = newMatch(mode = GameMode.PARTNERSHIP); resetSavedScores(prefs, "PARTNERSHIP"); showSettings = false }, modifier = Modifier.fillMaxWidth()) { Text("PARTNERSHIP · 2 VS 2") }
+                    OutlinedButton(onClick = { game = newMatch(mode = GameMode.INDIVIDUAL); resetSavedScores(prefs, "INDIVIDUAL"); showSettings = false }, modifier = Modifier.fillMaxWidth()) { Text("INDIVIDUAL · EVERY PLAYER FOR THEMSELVES") }
                 }
             },
             confirmButton = { TextButton(onClick = { showSettings = false }) { Text("CLOSE") } },
