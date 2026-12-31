@@ -572,7 +572,8 @@ private fun SpadesGame() {
                         "• Spades are trump. They cannot be led until broken, unless your hand contains only spades.\n\n" +
                         "• Highest card of the led suit wins, unless a spade is played; then the highest spade wins. Winner leads next.\n\n" +
                         "• Make your partnership contract for 10 points per bid trick, plus one point per overtrick (bag). Miss it and lose 10 points per bid trick.\n\n" +
-                        "• Each successful Nil earns 100 points; a failed Nil loses 100. Blind Nil earns or loses 200 points. Every 10 bags costs 100 points.\n\\n" +\n                    "• Partnership mode is 2 vs 2. Individual mode scores each player separately.",
+                        "• Each successful Nil earns 100 points; a failed Nil loses 100. Blind Nil earns or loses 200 points. Every 10 bags costs 100 points.\n\n" +
+                        "• Partnership mode is 2 vs 2. Individual mode scores each player separately.",
                         color = Cream, fontSize = 13.sp
                     )
                 }
