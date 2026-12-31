@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -144,8 +145,8 @@ private fun play(state: MatchState, player: Int, card: PlayingCard): MatchState 
         val newBags = state.bags.toMutableList()
         for (team in 0..1) {
             val members = if (team == 0) listOf(0, 2) else listOf(1, 3)
-            val contract = members.sumOf { if (bids[it] == 0) 0 else bids[it] }
-            val taken = members.sumOf { tricks[it] }
+            val contract = members.map { if (bids[it] == 0) 0 else bids[it] }.sum()
+            val taken = members.map { tricks[it] }.sum()
             var delta = if (contract == 0) 0 else if (taken >= contract) contract * 10 + (taken - contract) else -contract * 10
             val nilBonus = members.sumOf { p ->
                 if (bids[p] == 0) { if (tricks[p] == 0) 100 else -100 } else 0
