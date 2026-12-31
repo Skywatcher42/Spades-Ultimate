@@ -225,9 +225,15 @@ private fun play(state: MatchState, player: Int, card: PlayingCard): MatchState 
             val contract = members.map { if (bids[it] == 0) 0 else bids[it] }.sum()
             val taken = members.map { tricks[it] }.sum()
             var delta = if (contract == 0) 0 else if (taken >= contract) contract * 10 + (taken - contract) else -contract * 10
-            val nilBonus = members.sumOf { p ->
-                if (bids[p] == 0) { if (tricks[p] == 0) { if (state.blindNil[p]) 200 else 100 } else { if (state.blindNil[p]) -200 else -100 } } else 0
-            }
+            val nilBonus = members.map { p ->
+                if (bids[p] == 0) {
+                    if (tricks[p] == 0) {
+                        if (state.blindNil[p]) 200 else 100
+                    } else {
+                        if (state.blindNil[p]) -200 else -100
+                    }
+                } else 0
+            }.sum()
             delta += nilBonus
             val over = if (contract > 0 && taken >= contract) taken - contract else 0
             newBags[team] += over
